@@ -1,6 +1,6 @@
 {
   "name": "@juxhouse/tardi-build",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Tardi Games build tool. Bundles a game's src/ into hand.js and table.js, and lints the Table for old browsers, like those on 2018 TVs (Chrome 38).",
   "license": "UNLICENSED",
   "repository": {
