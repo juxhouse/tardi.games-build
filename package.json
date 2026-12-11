@@ -1,7 +1,7 @@
 {
   "name": "@juxhouse/tardi-build",
-  "version": "0.1.9",
-  "description": "Tardi Games build tool. Bundles a game's src/ into ES5 hand.js/table.js for old browsers, like those on 2018 TVs.",
+  "version": "0.2.0",
+  "description": "Tardi Games build tool. Bundles a game's src/ into hand.js and table.js, and lints the Table for old browsers, like those on 2018 TVs (Chrome 38).",
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
@@ -10,16 +10,21 @@
   "bin": {
     "tardi-build": "cli.js"
   },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "files": [
     "cli.js",
+    "lint.js",
     "harness"
   ],
   "dependencies": {
-    "@babel/core": "^7.28.0",
-    "@babel/preset-env": "^7.28.0",
-    "babel-loader": "^10.0.0",
-    "core-js": "^3.46.0",
+    "acorn": "^8.18.0",
     "webpack": "^5.101.0",
     "webpack-dev-server": "^6.0.0"
+  },
+  "exports": {
+    "./lint": "./lint.js",
+    "./package.json": "./package.json"
   }
 }

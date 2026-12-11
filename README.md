@@ -4,8 +4,11 @@ The single, central definition of how a [Tardi](https://tardi.games) game is bui
 
 A game repo lists `@juxhouse/tardi-build` as a devDependency and runs it via npm
 scripts; the game dev never configures a bundler. Output is two self-contained
-ES5 IIFE bundles that load on old browsers (Chromium ~38-56, a 2018 Tizen TV's,
-for example).
+IIFE bundles, `table.js` and `hand.js`.
+
+It is also the single definition of what code may run on the Shared Screen: the
+Chrome 38 linter (`lint.js`), used by this build, by Tardi Studio and by the
+publisher of released games.
 
 ## Install
 
@@ -16,7 +19,7 @@ npm install --save-dev @juxhouse/tardi-build
 ## Usage
 
 ```sh
-tardi-build        # build src/hand.js + src/table.js -> dist/ (ES5)
+tardi-build        # build src/hand.js + src/table.js -> dist/
 tardi-build dev    # same build in watch mode, served with the dev harness on port 3142
 ```
 
@@ -58,6 +61,34 @@ In a game's `package.json`:
     "@juxhouse/tardi-build": "*"
   }
 }
+```
+
+## Table code is linted for Chrome 38
+
+The Table runs on the Shared Screen, which can be an old TV (Chrome 38). Nothing
+is transpiled or polyfilled, so the build fails unless the Table and every module
+it imports (shared code and libraries included) pass the linter:
+
+- ES5 syntax: `var` and `function`; no `const`, `let`, arrow functions, classes,
+  template strings or `async`. `import` and `export` are fine: webpack removes them.
+- None of what Chrome 38 lacks, such as `.includes`, `.find`, `Object.assign`,
+  `Array.from`, `el.append`, `fetch`, or CSS grid, `gap` and variables.
+
+```
+ERROR in src/shared/board.js runs on the Shared Screen, so it must be compatible with Chrome 38 (old TVs):
+  src/shared/board.js line 12: Cannot use "cells.find" (use a for loop)
+```
+
+Names are checked without types, so a game's own `board.find()` is reported too:
+rename it. Hand code runs on phones and may use any JavaScript (a classic script,
+still: webpack bundles its imports).
+
+Other tools use the same linter:
+
+```js
+const { lintOldTv, formatProblem } = require('@juxhouse/tardi-build/lint')
+lintOldTv(code)                    // [{ line, column, snippet, use }]
+lintOldTv(code, { module: true })  // allows import and export
 ```
 
 ## The dev harness

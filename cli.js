@@ -3,26 +3,28 @@
 
 // tardi-build: the single, central definition of how a Tardi game is built.
 //
-//   tardi-build        build src/hand.js + src/table.js -> dist/ (ES5), plus a copy
+//   tardi-build        build src/hand.js + src/table.js -> dist/, plus a copy
 //                      of assets/ and game.json: dist/ is the whole publishable game,
 //                      and the only place the build ever writes
 //   tardi-build dev    same build in watch mode, served with the dev harness
 //
 // A game repo lists @juxhouse/tardi-build as a devDependency and runs it via an npm
 // script ("build": "tardi-build"); the dev never configures a bundler. Output
-// is two self-contained ES5 IIFE bundles that load on old browsers
-// (Chromium ~38-56), per essence/docs/COMPATIBILITY.md.
+// is two self-contained IIFE bundles. Nothing is transpiled or polyfilled: the
+// Table, and the shared code it imports, run on old TVs (Chrome 38), so the build
+// fails unless they pass the Chrome 38 linter (lint.js). Hand code runs on phones
+// and may use any JavaScript.
 
 var fs = require('fs')
 var path = require('path')
 var webpack = require('webpack')
+var lint = require('./lint')
 
 var cwd = process.cwd()
 var dist = path.join(cwd, 'dist')
 var command = process.argv[2] || 'build'
 
-// Babel resolves loaders/presets from this package's own install location, so
-// resolution works whether @juxhouse/tardi-build is hoisted or nested in a game repo.
+// target es5 keeps webpack's own runtime code ES5; the game's code is not changed.
 function makeConfig(isDev) {
   return {
     mode: isDev ? 'development' : 'production',
@@ -47,32 +49,40 @@ function makeConfig(isDev) {
       splitChunks: false,
     },
     performance: { hints: false },
-    module: {
-      rules: [
-        {
-          test: /\.js$/,
-          // Transpile the game's src and the bundled @tardi/* libs; leave the
-          // rest of node_modules (already ES5, e.g. core-js) untouched.
-          exclude: /node_modules[\\/](?!@tardi[\\/])/,
-          use: {
-            loader: require.resolve('babel-loader'),
-            options: {
-              presets: [
-                [
-                  require.resolve('@babel/preset-env'),
-                  {
-                    targets: { chrome: '38' },
-                    useBuiltIns: 'usage',
-                    corejs: '3.46',
-                    modules: false,
-                  },
-                ],
-              ],
-            },
-          },
-        },
-      ],
-    },
+    plugins: [new OldTvLintPlugin()],
+  }
+}
+
+// Lints every module the Table bundle is made of, from its own file, so errors name
+// the source file and line. webpack's own code in the bundle is ES5 already
+// (target es5). Modules only the Hand uses are not checked.
+function OldTvLintPlugin() {}
+
+OldTvLintPlugin.prototype.apply = function (compiler) {
+  compiler.hooks.afterCompile.tap('tardi-build-lint', function (compilation) {
+    var table = compilation.namedChunks.get('table')
+    if (!table) return
+    var files = []
+    collectFiles(compilation.chunkGraph.getChunkModulesIterable(table), files)
+    files.sort().forEach(function (file) {
+      var problems = lint.lintOldTv(fs.readFileSync(file, 'utf8'), { module: true })
+      if (!problems.length) return
+      var name = path.relative(cwd, file)
+      var error = new webpack.WebpackError(name + ' runs on the Shared Screen, so it must be compatible with Chrome 38 (old TVs):\n' +
+        problems.map(function (problem) { return '  ' + name + ' ' + lint.formatProblem(problem) }).join('\n'))
+      error.hideStack = true
+      compilation.errors.push(error)
+    })
+  })
+}
+
+// A concatenated module (production builds) holds the modules it was made of.
+function collectFiles(modules, files) {
+  for (var module of modules) {
+    if (module.modules) collectFiles(module.modules, files)
+    else if (module.resource && /\.(c|m)?js$/.test(module.resource.split('?')[0]) && files.indexOf(module.resource) === -1) {
+      files.push(module.resource.split('?')[0])
+    }
   }
 }
 
